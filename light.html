@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>경계가 무너질 때 — Light Study</title>
+<style>
+:root{--ink:#2b2622;--muted:#8a8176;--line:rgba(60,45,30,.18);--paper:#f1ece2;--glass:rgba(247,243,234,.9);--ac:#b85c38}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#f0e9dc;--muted:#b3a999;--line:rgba(255,240,215,.22);--paper:#221e1a;--glass:rgba(38,33,28,.9)}}
+:root[data-theme="dark"]{--ink:#f0e9dc;--muted:#b3a999;--line:rgba(255,240,215,.22);--paper:#221e1a;--glass:rgba(38,33,28,.9)}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--paper);color:var(--ink);font-family:Inter,"Noto Sans KR",Arial,sans-serif}
+#stage{position:fixed;inset:0}canvas{display:block}
+.topbar{position:fixed;z-index:3;top:0;left:0;right:0;padding:calc(24px + env(safe-area-inset-top,0px)) 30px 0;display:flex;justify-content:space-between;pointer-events:none}
+.eyebrow{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+h1{font-size:19px;font-weight:500;letter-spacing:-.04em;margin:0}
+.top-note{font-size:11px;line-height:1.6;color:var(--muted);text-align:right}
+.counter{position:fixed;z-index:3;top:calc(92px + env(safe-area-inset-top,0px));left:30px;font-size:10px;letter-spacing:.14em;line-height:1.8;color:var(--muted)}
+.hit{position:fixed;z-index:3;left:30px;top:calc(140px + env(safe-area-inset-top,0px));font-size:12px;color:var(--ac);opacity:0;transition:opacity .35s;pointer-events:none}
+.hit.on{opacity:1}
+.panel,.gp{position:fixed;z-index:3;padding:16px 18px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px)}
+.panel{left:30px;bottom:28px;width:min(330px,calc(100vw - 60px))}
+.gp{right:30px;top:calc(96px + env(safe-area-inset-top,0px));width:300px;max-height:calc(100vh - 200px);overflow-y:auto}
+.gp[hidden],.gp [hidden]{display:none}
+.t{font-size:15px;margin-bottom:6px}.c{font-size:11px;color:var(--muted);line-height:1.65;min-height:36px}
+.gp .c{min-height:0}
+.lb{font-size:11px;color:var(--muted);margin:14px 0 8px}
+.faces{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+button{border:1px solid var(--line);background:var(--glass);color:var(--ink);padding:10px 8px;font-size:11px;cursor:pointer;transition:.2s;font-family:inherit}
+button:hover:not(:disabled){background:var(--ink);color:var(--paper)}
+button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+button:disabled{opacity:.35;cursor:not-allowed}
+.rd{display:flex;justify-content:space-between;align-items:baseline}
+.big{font-size:28px;font-weight:300;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.sm{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--ac);margin:8px 0 0}
+.tk{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);line-height:1.5;text-align:center}
+.meas{display:flex;gap:14px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.meas b{font-weight:500;color:var(--ink);font-size:13px}
+.meas .swc{display:inline-block;width:10px;height:10px;border:1px solid var(--line);vertical-align:-1px;margin-right:4px}
+.bars{display:grid;grid-template-columns:repeat(12,1fr);gap:2px;align-items:end;height:40px}
+.bars i{display:block;background:var(--muted);opacity:.45;border-radius:2px 2px 0 0;cursor:default}
+.bars i:hover{opacity:.9}
+.bars i.pk{background:var(--ac);opacity:.85}
+.bl{display:grid;grid-template-columns:repeat(12,1fr);gap:2px;font-size:9px;color:var(--muted);text-align:center;margin-top:3px}
+.bn{font-size:10px;color:var(--muted);line-height:1.5;margin-top:4px}
+.mat{display:flex;align-items:center;gap:8px;justify-content:flex-start;text-align:left}
+.sw{width:14px;height:14px;flex:none;border:1px solid var(--line)}
+.pal{display:grid;grid-template-columns:repeat(9,1fr);gap:5px;align-items:center}
+.pal button{padding:0;height:24px;border:1px solid var(--line)}
+.pal button.on{outline:2px solid var(--ac);outline-offset:1px;background-clip:padding-box}
+.pal label{position:relative;height:24px;border:1px dashed var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--muted)}
+.pal label.on{outline:2px solid var(--ac);outline-offset:1px}
+.pal input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;border:0;padding:0}
+.toolbar{position:fixed;z-index:3;right:30px;bottom:calc(28px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 420px)}
+.toolbar button{padding:11px 15px}
+body.placing canvas{cursor:crosshair!important}
+@media(max-width:900px){.toolbar{left:30px;max-width:none}.panel{bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
+@media(max-width:650px){.top-note,.panel{display:none}.topbar,.counter,.hit{padding-left:18px;left:18px}.gp{left:12px;right:12px;top:auto;width:auto;bottom:calc(76px + env(safe-area-inset-bottom,0px))}.toolbar{left:18px;right:18px;justify-content:flex-end}}
+
+/* ---- 설문 오버레이 · 메인 링크 ---- */
+.home{display:inline-block;pointer-events:auto;font-size:10px;letter-spacing:.14em;color:var(--muted);text-decoration:none;margin-right:14px;border-bottom:1px solid transparent}
+.home:hover{color:var(--ac);border-color:var(--ac)}
+.toolbar button#survey{border-color:var(--ac);color:var(--ac)}
+.toolbar button#survey:hover{background:var(--ac);color:#fff}
+.sv-wrap{position:fixed;inset:0;z-index:30;background:rgba(30,24,18,.45);display:flex;align-items:center;justify-content:center;padding:20px}
+.sv-wrap[hidden]{display:none}
+.sv-box{width:min(680px,100%);height:min(88vh,920px);background:var(--paper);border:1px solid var(--line);display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(30,20,10,.25)}
+.sv-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.sv-head .t{margin:0}.sv-head small{display:block;font-size:10px;letter-spacing:.14em;color:var(--muted);margin-bottom:4px}
+.sv-head button{padding:8px 12px}
+.sv-body{flex:1;position:relative;background:#fff}
+.sv-body iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.sv-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:30px;text-align:center;background:var(--paper);color:var(--muted);font-size:12px;line-height:1.7}
+.sv-empty b{color:var(--ink);font-size:15px;font-weight:500}
+.sv-foot{display:flex;justify-content:space-between;align-items:center;padding:10px 18px;border-top:1px solid var(--line);font-size:10px;color:var(--muted)}
+.sv-foot a{color:var(--ac)}
+@media(max-width:650px){.sv-wrap{padding:0}.sv-box{height:100%;border:0}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<header class="topbar">
+  <div><div class="eyebrow"><a class="home" href="index.html">← 메인</a>Digital Space Design · Experiment 02</div><h1>경계가 무너질 때 — 빛</h1></div>
+  <div class="top-note">빛과 공간 인식에 관한 연구<br>흰 방 — 높이와 자재가 다른 바닥 블록 6×4</div>
+</header>
+<div class="counter">빛 조정 <span id="cc">00</span>회<br>바뀐 블록 <span id="hc">00</span>개</div>
+<div class="hit" id="hit"></div>
+<section class="panel"><div class="t" id="ot">공간을 탐색해 보세요</div><div class="c" id="oc"></div></section>
+
+<section class="gp" id="gp" hidden>
+  <div class="t" id="gn"></div>
+  <div class="c" id="gc"></div>
+  <!-- 바닥 블록 -->
+  <div id="pCell" hidden>
+    <div class="lb">1. 자재를 고르세요</div>
+    <div class="faces" id="mats"></div>
+    <div class="lb">2. 색을 고르세요 <span id="cm" style="float:right"></span></div>
+    <div class="pal" id="pal"></div>
+    <div class="lb">3. 높이를 조절하세요</div>
+    <div class="rd"><span class="big" id="hv">0.0</span><span class="sm" id="hm">바닥과 같은 높이</span></div>
+    <input type="range" id="hbar" min="0" max="50" value="0" step="1">
+    <div class="tk"><span>0<br>바닥</span><span>2.5<br>허리</span><span>5<br>눈높이 위</span></div>
+    <div class="lb" style="margin-bottom:0"><button id="cr" style="width:100%">이 블록 되돌리기</button></div>
+  </div>
+  <!-- 해 -->
+  <div id="pSun" hidden>
+    <div class="lb">빛이 오는 쪽</div>
+    <div class="faces"><button data-w="up">위에서 (원래)</button><button data-w="down">아래에서 (바닥 투과)</button></div>
+    <div class="lb">해의 각도</div>
+    <div class="rd"><span class="big" id="sv">110°</span><span class="sm" id="sw">위 → 바닥</span></div>
+    <input type="range" id="sbar" min="0" max="359" value="110" step="1">
+    <div class="tk"><span>0°<br>앞 수평</span><span>90°<br>머리 위</span><span>180°<br>뒤 수평</span><span>270°<br>발 아래</span></div>
+    <div class="lb">실측 빛 — 해 높이 <span id="me">0</span>°<span id="mm"></span></div>
+    <div class="meas"><span>실내 조도 <b id="ml">0</b> lx</span><span><i class="swc" id="mc"></i>색온도 <b id="mk">0</b> K</span></div>
+    <div class="lb">서울 월별 일조시간 <span style="float:right">연 <span id="sy">0</span>시간</span></div>
+    <div class="bars" id="sbars" role="img"></div>
+    <div class="bl" id="sbl"></div>
+    <div class="bn" id="sbn"></div>
+    <div class="lb" style="margin-bottom:0"><button id="splay" style="width:100%">▶ 천천히 돌리기</button></div>
+  </div>
+  <!-- 추가 광원 -->
+  <div id="pLamp" hidden>
+    <div class="lb">높이 <span id="lv"></span></div>
+    <input type="range" id="lbar" min="-25" max="115" value="60" step="1">
+    <div class="tk"><span>바닥 아래</span><span>바닥</span><span>천장 높이</span></div>
+    <div class="lb">밝기</div>
+    <input type="range" id="ibar" min="10" max="160" value="60" step="1">
+    <div class="lb" style="margin-bottom:0"><button id="ldel" style="width:100%">이 광원 삭제</button></div>
+  </div>
+</section>
+
+<div class="toolbar"><button id="survey">설문하기</button><button id="sunb">해 조절</button><button id="flip">빛 뒤집기: 위 → 아래</button><button id="addl">+ 광원 추가</button><button id="reset">공간 초기화</button><button id="help">사용 방법</button></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import*as THREE from'three';
+import{OrbitControls}from'three/addons/controls/OrbitControls.js';
+import{RoomEnvironment}from'three/addons/environments/RoomEnvironment.js';
+
+// 방 크기: 중력 실험과 동일 — 가로 W(x) × 세로 D(z) × 높이 H(y). 천장은 열려 있고, 바닥 아래에 빛이 지나는 공간(UD)이 있음
+const W=24,D=16,H=12,UD=3,$=i=>document.getElementById(i),V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const COLS=6,ROWS=4,CS=4,HMAX=5; // 바닥 블록 6×4, 한 칸 4×4
+const BG=0xece6da;
+const scene=new THREE.Scene();scene.background=new THREE.Color(BG);scene.fog=new THREE.Fog(BG,50,110);
+const camera=new THREE.PerspectiveCamera(38,innerWidth/innerHeight,.5,180);camera.position.set(19,17,34);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+$('stage').appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,2.5,0);controls.enableDamping=true;controls.minDistance=10;controls.maxDistance=75;controls.maxPolarAngle=Math.PI*.49;
+scene.environment=new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(),.04).texture;
+
+// ---------- 조명 ----------
+const SKY=new THREE.Color(0xfff4e4),GND=new THREE.Color(0xc7b59c);
+const hemi=new THREE.HemisphereLight(SKY.clone(),GND.clone(),.55);scene.add(hemi);
+const key=new THREE.DirectionalLight(0xffe8cc,4.2);key.castShadow=true;
+const SM=innerWidth>700?4096:2048;key.shadow.mapSize.set(Math.min(SM,renderer.capabilities.maxTextureSize),Math.min(SM,renderer.capabilities.maxTextureSize));
+Object.assign(key.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:90});key.shadow.camera.updateProjectionMatrix();
+key.shadow.bias=-.0004;key.shadow.normalBias=.04;key.shadow.camera.layers.enableAll();
+scene.add(key,key.target);
+const fill=new THREE.DirectionalLight(0xfff0dc,.35);fill.position.set(-10,8,-10);scene.add(fill);
+
+// ---------- 텍스처 ----------
+const AN=renderer.capabilities.getMaxAnisotropy();
+const cvs=(w,h,f,color=true)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);if(color)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=AN;return t};
+// 타공판: 흰색=막힘, 검은색=구멍 (alphaMap)
+const holeT=cvs(256,256,(g,w)=>{g.fillStyle='#fff';g.fillRect(0,0,w,w);g.fillStyle='#000';const n=7,s=w/n;
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++){g.beginPath();g.arc(i*s+s/2,j*s+s/2,s*.27,0,7);g.fill()}},false);
+// 반투명: 미세한 점으로 빛의 약 절반만 통과 (그림자 맵에서 부드럽게 번짐)
+let sd=7;const R=()=>(sd=sd*16807%2147483647)/2147483647;
+const dither=block=>{const t=cvs(128,128,(g,w)=>{const im=g.createImageData(w,w);for(let i=0;i<w*w;i++){const v=R()<block?255:0;im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v;im.data[i*4+3]=255}g.putImageData(im,0,0)},false);
+  t.magFilter=t.minFilter=THREE.NearestFilter;t.generateMipmaps=false;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(12,12);return t};
+// 투과율 근거: 투명 유리 ≈ 88% 통과(LBNL IGDB 창유리 가시광선 투과율 범위), 반투명 ≈ 40% 통과(LBNL CGDB 확산 자재 예시 Tvis 0.4)
+const ditherT=dither(.60),glassDitherT=dither(.12); // 반투명은 약 60%, 유리는 약 12%만 빛을 막음
+
+// ---------- 재질 ----------
+const mat=(c,r=.9,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:r,envMapIntensity:.45,...o});
+// ---------- 색이 있는 투과광 ----------
+// three.js 그림자는 흑백이라, 해의 시점에서 색 블록만 따로 찍어(색 지도 + 깊이 지도) 그 뒤에 있는 면에 닿는 햇빛에 색을 곱함
+const TRS=1024,tintRT=new THREE.WebGLRenderTarget(TRS,TRS),depthRT=new THREE.WebGLRenderTarget(TRS,TRS,{type:THREE.HalfFloatType});
+const tintScene=new THREE.Scene(),depthScene=new THREE.Scene();
+const depthMat=new THREE.ShaderMaterial({side:THREE.DoubleSide,vertexShader:'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'void main(){gl_FragColor=vec4(gl_FragCoord.z,0.,0.,1.);}'});
+const TU={tintMap:{value:tintRT.texture},tintDepth:{value:depthRT.texture}};
+const TINT_FN=`uniform sampler2D tintMap;uniform sampler2D tintDepth;
+vec3 tintAt(vec4 sc){vec3 p=sc.xyz/sc.w;if(p.x<0.||p.x>1.||p.y<0.||p.y>1.)return vec3(1.);
+  if(p.z<texture2D(tintDepth,p.xy).r+.003)return vec3(1.);return texture2D(tintMap,p.xy).rgb;}`;
+const LFB=THREE.ShaderChunk.lights_fragment_begin.replace('vDirectionalShadowCoord[ i ] ) : 1.0;','vDirectionalShadowCoord[ i ] ) : 1.0;\n\t\t#if ( UNROLLED_LOOP_INDEX == 0 )\n\t\tdirectLight.color *= tintAt( vDirectionalShadowCoord[ i ] );\n\t\t#endif');
+if(LFB===THREE.ShaderChunk.lights_fragment_begin)console.warn('색 투과광: 셰이더 삽입 위치를 찾지 못했습니다');
+const tintable=m=>{m.onBeforeCompile=s=>{s.uniforms.tintMap=TU.tintMap;s.uniforms.tintDepth=TU.tintDepth;
+  s.fragmentShader=s.fragmentShader.replace('#include <lights_fragment_begin>',LFB).replace('void main() {',TINT_FN+'\nvoid main() {')};m.customProgramCacheKey=()=>'tint';return m};
+function renderTint(){
+  key.updateMatrixWorld();key.target.updateMatrixWorld();key.shadow.updateMatrices(key);const cam=key.shadow.camera,cc=renderer.getClearColor(new THREE.Color()),ca=renderer.getClearAlpha();
+  renderer.setClearColor(0xffffff,1);
+  renderer.setRenderTarget(tintRT);renderer.clear();renderer.render(tintScene,cam);
+  renderer.setRenderTarget(depthRT);renderer.clear();renderer.render(depthScene,cam);
+  renderer.setRenderTarget(null);renderer.setClearColor(cc,ca)}
+const wallM=mat(0xf3f1ec,.95),plinthM=mat(0xe2ddd3,.9),NONE=new THREE.MeshBasicMaterial({visible:false});
+// 빛을 일부만 통과시키는 자재용 '보이지 않는 그림자 막' (점 패턴으로 일부 빛만 막음)
+const proxyM=map=>new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,alphaMap:map,alphaTest:.5});
+const MATS={
+  white:{label:'흰 무광',sw:'#f4f2ed',note:'빛을 막아 선명한 그림자를 만듭니다.',
+    m:mat(0xf4f2ed,.95),cast:true,open:false,def:'#f4f2ed',tint:0},
+  glass:{label:'투명 유리',sw:'linear-gradient(135deg,#e9f3f2,#ffffff)',note:'빛의 약 88%가 그대로 통과합니다(일반 창유리 수준). 아래의 빛이 선명하게 보입니다.',
+    m:new THREE.MeshPhysicalMaterial({color:0xffffff,roughness:.05,metalness:0,clearcoat:1,transparent:true,opacity:.28,depthWrite:false,envMapIntensity:1.4,emissive:0xffe6bf,emissiveIntensity:0}),cast:false,open:true,px:glassDitherT,def:'#ffffff',tint:1,glow:.12,inset:true},
+  frost:{label:'반투명',sw:'#ece8df',note:'빛이 퍼지며 약 40%만 통과합니다(확산 유리 수준). 아래에서 비추면 블록 전체가 은은히 빛납니다.',
+    m:new THREE.MeshStandardMaterial({color:0xfbfaf6,roughness:.65,transparent:true,opacity:.82,depthWrite:false,envMapIntensity:.8,emissive:0xffdcae,emissiveIntensity:0}),cast:false,open:true,px:ditherT,def:'#fbfaf6',tint:.75,glow:.55,inset:true},
+  perf:{label:'타공판',sw:'radial-gradient(circle,#8a8176 28%,#f4f2ed 32%)',note:'구멍 면적(개구율) 약 23%만큼 빛이 지나가며 점무늬로 쪼개집니다.',
+    m:mat(0xf1efea,.55,{metalness:.15,alphaMap:holeT,alphaTest:.5,side:THREE.DoubleSide}),cast:true,open:true,def:'#f1efea',tint:1}};
+const PAL=[['기본',null],['웜 베이지','#e6d6bb'],['테라코타','#c0794f'],['앰버','#e2a64a'],['세이지','#8fa07e'],['블루 그레이','#6f8fae'],['딥 블루','#3d5a8c'],['로즈','#c27f8f']];
+const edgeM=new THREE.LineBasicMaterial({color:0xcfc8bb,transparent:true,opacity:.9});
+
+// ---------- 방 (벽은 흰색 고정, 그림자를 드리움 / 천장은 열려 있음) ----------
+const room=new THREE.Group();scene.add(room);
+const walls=[];let LID=1;
+function wallGroup(vis){const id=LID++,wg={id,vis,parts:[]};walls.push(wg);
+  wg.add=(w,h,d,x,y,z,m=wallM)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.receiveShadow=o.castShadow=true;o.layers.set(id);room.add(o);wg.parts.push(o);return o};return wg}
+const FB=-.3; // 블록 바닥면 높이
+{const g=wallGroup(c=>c.z>-D/2);g.add(W+.44,H-FB,.22,0,(H+FB)/2,-D/2-.11)}
+{const g=wallGroup(c=>c.z<D/2);g.add(W+.44,H-FB,.22,0,(H+FB)/2,D/2+.11)}
+{const g=wallGroup(c=>c.x>-W/2);g.add(.22,H-FB,D,-W/2-.11,(H+FB)/2,0)}
+{const g=wallGroup(c=>c.x<W/2);g.add(.22,H-FB,D,W/2+.11,(H+FB)/2,0)}
+// 바닥 아래 받침(항상 보임): 단면 모형처럼 보이게
+for(const[w,d,x,z]of[[W+.44,.22,0,-D/2-.11],[W+.44,.22,0,D/2+.11],[.22,D,-W/2-.11,0],[.22,D,W/2+.11,0]]){
+  const o=new THREE.Mesh(new THREE.BoxGeometry(w,UD+FB,d),plinthM);o.position.set(x,(-UD+FB)/2,z);o.castShadow=o.receiveShadow=true;room.add(o)}
+// 바닥 아래 '빛의 바닥' (아래에서 빛이 올 때 빛남)
+const bedM=tintable(mat(0xe9e3d6,1,{emissive:0xffd9a8,emissiveIntensity:0}));tintable(wallM);tintable(plinthM);
+const bed=new THREE.Mesh(new THREE.PlaneGeometry(W,D),bedM);bed.rotation.x=-Math.PI/2;bed.position.y=-UD;bed.receiveShadow=true;room.add(bed);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(400,400),tintable(mat(0xe9e3d6,1)));ground.rotation.x=-Math.PI/2;ground.position.y=-UD-.03;ground.receiveShadow=true;scene.add(ground);
+
+// ---------- 바닥 블록 ----------
+const cells=[];
+function cellGeo(h){const g=new THREE.BoxGeometry(CS,h-FB,CS);g.translate(0,(h+FB)/2,0);return g}
+let kDn=0;const WHITE=new THREE.Color(1,1,1);
+function buildCell(c){
+  const M=MATS[c.mat],col=new THREE.Color(c.color||M.def);
+  if(c.mesh){room.remove(c.mesh,c.edge);if(c.px)room.remove(c.px);c.mesh.geometry.dispose();c.edge.geometry.dispose();c.mi.dispose();c.px=null}
+  if(c.tm){tintScene.remove(c.tm);depthScene.remove(c.td);c.tm.geometry.dispose();c.tm.material.dispose();c.tm=c.td=null}
+  const geo=cellGeo(c.h),vgeo=M.inset?new THREE.BoxGeometry(CS-.06,c.h-FB-.004,CS-.06).translate(0,(c.h+FB)/2-.002,0):geo;
+  const mi=tintable(M.m.clone());mi.color.copy(col);if(M.glow){mi.emissive.copy(col).lerp(WHITE,.45);mi.emissiveIntensity=M.glow*kDn}c.mi=mi;
+  const m=new THREE.Mesh(vgeo,M.open?[mi,mi,mi,NONE,mi,mi]:mi); // 빛이 통과하는 자재는 밑면을 열어 둠
+  if(M.inset)m.renderOrder=1;
+  m.position.set(c.x,0,c.z);m.receiveShadow=true;m.castShadow=M.cast;
+  if(M.px){M.pm=M.pm||proxyM(M.px);const p=new THREE.Mesh(geo,[M.pm,M.pm,M.pm,NONE,M.pm,M.pm]);p.position.copy(m.position);p.castShadow=true;p.raycast=()=>{};room.add(p);c.px=p}
+  m.userData.o=c;room.add(m);
+  const e=new THREE.LineSegments(new THREE.EdgesGeometry(vgeo),edgeM);e.position.copy(m.position);e.raycast=()=>{};room.add(e);
+  c.mesh=m;c.edge=e;
+  const tc=WHITE.clone().lerp(col,M.tint); // 통과한 빛의 색 — 색조는 살리고 밝기는 최대로 (스테인드글라스처럼)
+  {const mx=Math.max(tc.r,tc.g,tc.b);if(mx>0)tc.multiplyScalar(1/mx)}
+  if(M.tint&&(tc.r<.985||tc.g<.985||tc.b<.985)){
+    const tm=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:tc,toneMapped:false,depthTest:false,depthWrite:false,blending:THREE.CustomBlending,blendEquation:THREE.AddEquation,blendSrc:THREE.DstColorFactor,blendDst:THREE.ZeroFactor}));
+    const td=new THREE.Mesh(geo,depthMat);tm.position.copy(m.position);td.position.copy(m.position);tintScene.add(tm);depthScene.add(td);c.tm=tm;c.td=td}}
+for(let j=0;j<ROWS;j++)for(let i=0;i<COLS;i++){
+  const c={kind:'cell',i,j,x:-W/2+CS/2+i*CS,z:-D/2+CS/2+j*CS,h:0,mat:'white',color:null,name:`바닥 블록 ${String.fromCharCode(65+j)}${i+1}`,
+    copy:'높이와 자재를 바꿔 보세요. 빛이 막히고, 통과하고, 쪼개지는 방식이 달라지면서 바닥이 어디인지에 대한 감각도 달라집니다.'};
+  buildCell(c);cells.push(c)}
+
+// ---------- 해 ----------
+let theta=110,play=false,anim=null;const SUNC=V(0,2,0),sunDir=V(0,1,0),HZ=V(.45,0,.89).normalize(); // 위에서는 왼쪽 뒤에서, 아래에서는 오른쪽 앞에서 비춰 — 어느 쪽이든 빛이 보이는 벽과 바닥에 맺힘
+const UPDN=[110,325]; // 위에서: 왼쪽 뒤 70° / 아래에서: 오른쪽 앞 바닥 밑 35° (투과한 빛이 뒤·왼쪽 벽에 닿는 각도)
+const sunVec=(th,out)=>{const r=th*Math.PI/180;return out.copy(HZ).multiplyScalar(Math.cos(r)).add(V(0,Math.sin(r),0)).normalize()};
+// ---------- 실측 데이터 ----------
+// DAY_COL: [해 높이°, 빛의 색(선형 RGB, 최대 1), 색온도 K] — Morimoto 외(2022) 일본 일광 분광 측정(Daylight_TimeLapse, 'Sun' 조건)을
+//   CIE 1931 등색함수(Wyman 외 2013 근사)로 RGB 변환, 측정 시각에서 해 높이를 계산(도쿄 35.68°N 가정)해 4° 구간 평균 후 3구간 중앙값으로 다듬음
+const DAY_COL=[[0,[0.886,0.918,1.0],7420],[2,[0.886,0.918,1.0],7420],[6,[1.0,0.969,0.985],6538],[10,[1.0,0.969,0.985],6538],[14,[1.0,0.911,0.955],6476],[18,[1.0,0.911,0.863],5991],[22,[1.0,0.911,0.818],5700],[26,[1.0,0.912,0.834],5725],[30,[1.0,0.912,0.833],5725],[34,[1.0,0.915,0.834],5726],[38,[1.0,0.917,0.85],5906],[42,[1.0,0.93,0.877],5998],[46,[1.0,0.933,0.885],6040],[54,[1.0,0.941,0.9],6102],[58,[1.0,0.933,0.885],6040],[66,[1.0,0.94,0.9],6102],[70,[1.0,0.933,0.883],6033],[74,[1.0,0.929,0.876],6005],[78,[1.0,0.928,0.875],6002]];
+// LUX: [해 높이°, 실내 자연광 조도 lx 중앙값] — Light history(남향 실내 센서, 2026.7.2–8.30), 4° 구간
+const LUX=[[0,9],[4,21],[8,54],[12,70],[16,96],[20,127],[24,159],[28,196],[32,224],[36,267],[40,294],[44,336],[48,357],[52,378],[56,386],[60,393],[64,398]];
+// SEOUL_SUN: 서울 월별 일조시간(시간) — Sunshine duration by city
+const SEOUL_SUN=[160.3,163.3,189.0,205.0,213.0,182.0,120.0,152.5,176.2,198.8,153.2,152.6],SEOUL_YEAR=2066.0;
+const LUXMAX=LUX[LUX.length-1][1];
+function tabAt(T,e,get){if(e<=T[0][0])return get(T[0]);for(let i=1;i<T.length;i++)if(e<=T[i][0]){const a=T[i-1],b=T[i],t=(e-a[0])/(b[0]-a[0]);return get(a)*(1-t)+get(b)*t}return get(T[T.length-1])}
+const dayColor=(e,out)=>out.setRGB(tabAt(DAY_COL,e,r=>r[1][0]),tabAt(DAY_COL,e,r=>r[1][1]),tabAt(DAY_COL,e,r=>r[1][2]),THREE.LinearSRGBColorSpace);
+const dayK=e=>tabAt(DAY_COL,e,r=>r[2]),luxAt=e=>tabAt(LUX,e,r=>r[1]);
+const sunObj={kind:'sun',name:'해 (햇빛)',copy:'햇빛의 각도와 방향을 바꿉니다. 아래에서 오는 빛은 바닥 블록을 지나야만 방 안으로 들어옵니다.'};
+const sunG=new THREE.Group();scene.add(sunG);sunG.userData.o=sunObj;
+const sunCore=new THREE.Mesh(new THREE.SphereGeometry(1.3,32,20),new THREE.MeshBasicMaterial({color:0xffe6b8,fog:false,depthTest:false,transparent:true}));
+const sunHalo=new THREE.Mesh(new THREE.SphereGeometry(2.6,32,20),new THREE.MeshBasicMaterial({color:0xffcf8a,fog:false,depthTest:false,transparent:true,opacity:.22,depthWrite:false}));
+sunCore.renderOrder=sunHalo.renderOrder=8;sunG.add(sunHalo,sunCore);
+const cWarm=new THREE.Color(0xffb26e),cDay=new THREE.Color(0xffe8cc);
+const smooth=(e0,e1,x)=>{const t=Math.min(1,Math.max(0,(x-e0)/(e1-e0)));return t*t*(3-2*t)};
+const norm=a=>((a%360)+360)%360;
+function whereLight(){const up=sunDir.y;if(up< -.25)return'아래 → 바닥을 투과해 벽';if(Math.abs(up)<=.25)return'수평 → 벽';if(up>.85)return'머리 위 → 바닥';return'위 → 바닥'}
+function updateSun(){
+  sunVec(theta,sunDir);const up=sunDir.y,kUp=smooth(-.35,.35,up);
+  key.position.copy(SUNC).addScaledVector(sunDir,40);key.target.position.copy(SUNC);
+  // 실측 데이터: 해 높이(°)로 빛의 색·색온도·실내 조도를 찾음. 아래에서 오는 빛은 같은 높이의 위 빛을 거울처럼 뒤집은 것
+  const elev=Math.asin(Math.min(1,Math.abs(up)))*180/Math.PI;dayColor(elev,key.color);
+  const lux=luxAt(elev),kLux=Math.max(.12,Math.sqrt(lux/LUXMAX)); // 화면 밝기는 지각 밝기에 가깝게 조도의 제곱근으로
+  sunG.position.copy(SUNC).addScaledVector(sunDir,24);
+  hemi.color.copy(GND).lerp(SKY,kUp);hemi.groundColor.copy(SKY).lerp(GND,kUp); // 하늘빛과 땅빛도 함께 뒤집힘
+  fill.position.set(-10,8*(2*kUp-1),-10);
+  kDn=smooth(.05,-.35,up);bedM.emissiveIntensity=1.1*kDn;
+  // 아래에서 빛이 올 때는 방 안의 주변광을 낮추고 햇빛을 키워, 바닥을 통과한 빛(과 그 색)이 벽에 또렷하게 맺히도록 함
+  hemi.intensity=.55-.38*kDn;key.intensity=(4.2+3.3*kDn)*kLux;for(const m of[wallM,plinthM])m.envMapIntensity=.45-.38*kDn;for(const c of cells){const g=MATS[c.mat].glow;if(g)c.mi.emissiveIntensity=g*kDn} // 아래에서 빛이 오면 바닥 밑이 빛남
+  $('sv').textContent=Math.round(norm(theta))+'°';$('sw').textContent=whereLight();
+  $('me').textContent=Math.round(elev);$('mm').textContent=up<0?' (위 빛을 뒤집음)':'';
+  $('ml').textContent=Math.round(lux);$('mk').textContent=Math.round(dayK(elev)/10)*10;$('mc').style.background='#'+key.color.getHexString();
+  const dn=up<0;$('flip').textContent=dn?'빛 뒤집기: 아래 → 위':'빛 뒤집기: 위 → 아래';
+  document.querySelectorAll('#pSun [data-w]').forEach(b=>b.classList.toggle('on',(b.dataset.w==='down')===dn));
+  if(sel===sunObj&&document.activeElement!==$('sbar'))$('sbar').value=Math.round(norm(theta))}
+
+// ---------- 추가 광원 ----------
+const lamps=[];let lampN=0;
+function addLamp(p){
+  if(lamps.length>=4){note('광원은 최대 4개까지 추가할 수 있습니다');return null}
+  const g=new THREE.Group();g.position.copy(p);
+  const core=new THREE.Mesh(new THREE.SphereGeometry(.32,24,16),new THREE.MeshBasicMaterial({color:0xfff1d0}));
+  const halo=new THREE.Mesh(new THREE.SphereGeometry(.75,24,16),new THREE.MeshBasicMaterial({color:0xffcf8a,transparent:true,opacity:.25,depthWrite:false}));
+  const l=new THREE.PointLight(0xffdcae,60,36,2);l.castShadow=true;l.shadow.mapSize.set(512,512);l.shadow.bias=-.002;l.shadow.normalBias=.05;
+  l.shadow.camera.near=.3;l.shadow.camera.far=40;l.shadow.camera.layers.enableAll();
+  g.add(core,halo,l);scene.add(g);
+  const o={kind:'lamp',g,l,name:'추가 광원 '+(++lampN),copy:'드래그해 옮기고 높이를 바꿔 보세요. 바닥 아래로 내리면 블록을 통과한 빛만 올라옵니다.'};
+  g.userData.o=o;lamps.push(o);bump();return o}
+function removeLamp(o){scene.remove(o.g);o.l.dispose();const i=lamps.indexOf(o);if(i>=0)lamps.splice(i,1);if(sel===o)select(null);bump()}
+const clampIn=p=>{p.x=Math.max(-W/2+.6,Math.min(W/2-.6,p.x));p.y=Math.max(-UD+.5,Math.min(H-.5,p.y));p.z=Math.max(-D/2+.6,Math.min(D/2-.6,p.z));return p};
+
+// ---------- 선택·UI ----------
+let sel=null,count=0,placing=false;
+const AC=0xb85c38,selBox3=new THREE.Box3(),selHelp=new THREE.Box3Helper(selBox3,AC);selHelp.visible=false;scene.add(selHelp);
+const DEF=()=>'바닥 블록을 클릭해 높이와 자재를 바꿔 보세요. 「빛 뒤집기」를 누르면 햇빛이 바닥을 투과해 아래에서 올라옵니다.';
+const info=o=>{$('ot').textContent=o?o.name:'공간을 탐색해 보세요';$('oc').textContent=o?o.copy:DEF()};info(null);
+const bump=()=>{count++;$('cc').textContent=String(count).padStart(2,'0')};
+const changed=()=>{$('hc').textContent=String(cells.filter(c=>c.h>0||c.mat!=='white'||c.color).length).padStart(2,'0')};
+// 서울 월별 일조시간 (정보 표시)
+{const mx=Math.max(...SEOUL_SUN),mn=Math.min(...SEOUL_SUN),iMx=SEOUL_SUN.indexOf(mx),iMn=SEOUL_SUN.indexOf(mn);
+  $('sy').textContent=SEOUL_YEAR.toLocaleString('ko-KR');
+  $('sbars').setAttribute('aria-label','서울 월별 일조시간: '+SEOUL_SUN.map((h,i)=>`${i+1}월 ${h}시간`).join(', '));
+  SEOUL_SUN.forEach((h,i)=>{const b=document.createElement('i');b.style.height=(h/mx*100)+'%';b.title=`${i+1}월 · ${h}시간`;if(i===iMx)b.className='pk';$('sbars').append(b);
+    const l=document.createElement('span');l.textContent=i+1;$('sbl').append(l)});
+  $('sbn').textContent=`가장 긴 달 ${iMx+1}월 ${mx}시간 · 가장 짧은 달 ${iMn+1}월 ${mn}시간`}
+// 색 팔레트
+for(const[n,hex]of PAL){const b=document.createElement('button');b.title=n;b.dataset.c=hex||'';b.style.background=hex||'linear-gradient(135deg,#fff 45%,#d9d3c7 45%)';
+  b.onclick=()=>setColor(hex);$('pal').append(b)}
+{const l=document.createElement('label');l.title='직접 고르기';l.id='pickL';l.innerHTML='+<input type="color" id="pick" value="#6f8fae">';$('pal').append(l);
+  $('pick').addEventListener('input',e=>setColor(e.target.value,true));$('pick').addEventListener('change',()=>{bump();changed()})}
+function setColor(hex,live){if(!(sel&&sel.kind==='cell'))return;sel.color=hex||null;buildCell(sel);if(!live){bump();changed()}refresh()}
+for(const[k,M]of Object.entries(MATS)){const b=document.createElement('button');b.className='mat';b.dataset.m=k;b.innerHTML=`<span class="sw" style="background:${M.sw}"></span>${M.label}`;
+  b.onclick=()=>{if(sel&&sel.kind==='cell'&&sel.mat!==k){sel.mat=k;buildCell(sel);bump();changed();refresh()}};$('mats').append(b)}
+const hDesc=h=>h<.05?'바닥과 같은 높이':h<1.5?'발목 높이':h<3?'허리 높이':h<4.2?'가슴 높이':'눈높이 가까이';
+function refresh(){
+  $('gp').hidden=!sel;if(!sel)return;const o=sel;$('gn').textContent=o.name;
+  $('pCell').hidden=o.kind!=='cell';$('pSun').hidden=o.kind!=='sun';$('pLamp').hidden=o.kind!=='lamp';
+  if(o.kind==='cell'){$('gc').textContent=MATS[o.mat].note;document.querySelectorAll('#mats button').forEach(b=>b.classList.toggle('on',b.dataset.m===o.mat));
+    const cur=o.color||'';let hit=false;document.querySelectorAll('#pal button').forEach(b=>{const on=b.dataset.c===cur;b.classList.toggle('on',on);hit=hit||on});
+    $('pickL').classList.toggle('on',!hit);if(!hit)$('pick').value=o.color;$('pickL').style.background=hit?'':o.color;
+    $('cm').textContent=(PAL.find(p=>(p[1]||'')===cur)||['직접 고른 색'])[0];
+    $('hbar').value=Math.round(o.h*10);$('hv').textContent=o.h.toFixed(1);$('hm').textContent=hDesc(o.h)}
+  else $('gc').textContent=o.copy;
+  if(o.kind==='sun'){$('sbar').value=Math.round(norm(theta));$('splay').textContent=play?'■ 멈춤':'▶ 천천히 돌리기';$('splay').classList.toggle('on',play)}
+  if(o.kind==='lamp'){$('lbar').value=Math.round(o.g.position.y*10);$('ibar').value=Math.round(o.l.intensity);$('lv').textContent=o.g.position.y.toFixed(1)}}
+function select(o){sel=o;selHelp.visible=!!o&&o.kind!=='sun';info(o);refresh()}
+$('hbar').oninput=()=>{if(sel&&sel.kind==='cell'){sel.h=$('hbar').value/10;buildCell(sel);$('hv').textContent=sel.h.toFixed(1);$('hm').textContent=hDesc(sel.h)}};
+$('hbar').onchange=()=>{bump();changed()};
+$('cr').onclick=()=>{if(sel&&sel.kind==='cell'){sel.h=0;sel.mat='white';sel.color=null;buildCell(sel);bump();changed();refresh()}};
+function flip(down){if((sunDir.y<0)===down)return;play=false;
+  const a0=norm(theta);anim={a:a0,b:down?a0+norm(UPDN[1]-a0):a0-norm(a0-UPDN[0]),t:0,dur:3.6};bump();refresh()} // 해가 반대편으로 넘어감: 위(왼쪽 뒤) ↔ 아래(오른쪽 앞)
+document.querySelectorAll('#pSun [data-w]').forEach(b=>b.onclick=()=>flip(b.dataset.w==='down'));
+$('flip').onclick=()=>flip(!(sunDir.y<0));
+$('sbar').oninput=()=>{anim=null;play=false;theta=+$('sbar').value;updateSun();refresh()};$('sbar').onchange=bump;
+$('splay').onclick=()=>{play=!play;anim=null;if(play)bump();refresh()};
+$('lbar').oninput=()=>{if(sel&&sel.kind==='lamp'){sel.g.position.y=$('lbar').value/10;$('lv').textContent=sel.g.position.y.toFixed(1)}};$('lbar').onchange=bump;
+$('ibar').oninput=()=>{if(sel&&sel.kind==='lamp')sel.l.intensity=+$('ibar').value};
+$('ldel').onclick=()=>{if(sel&&sel.kind==='lamp')removeLamp(sel)};
+$('sunb').onclick=()=>select(sunObj);
+const addBtn=$('addl');
+function setPlacing(on){placing=on;addBtn.classList.toggle('on',on);document.body.classList.toggle('placing',on);
+  if(on){$('ot').textContent='광원 놓기';$('oc').textContent='바닥 블록이나 벽을 클릭하면 그 앞에 광원이 놓입니다. 놓은 뒤 높이를 낮추면 바닥 아래로도 보낼 수 있습니다. (최대 4개)'}else info(sel)}
+addBtn.onclick=()=>setPlacing(!placing);
+$('reset').onclick=()=>{anim=null;play=false;theta=110;for(const c of cells){c.h=0;c.mat='white';c.color=null;buildCell(c)}
+  while(lamps.length)removeLamp(lamps[0]);lampN=0;count=0;$('cc').textContent='00';changed();setPlacing(false);select(null);updateSun()};
+$('help').onclick=()=>{$('ot').textContent='사용 방법';$('oc').textContent='① 바닥 블록을 클릭해 자재(흰 무광·투명 유리·반투명·타공판)와 높이를 바꿉니다. ② 「빛 뒤집기」로 햇빛을 위↔아래로 바꿉니다. 아래에서 오는 빛은 바닥 블록을 지나야만 들어옵니다. ③ 「해 조절」에서 각도를 바꾸거나 천천히 돌립니다. 「+ 광원 추가」 후 클릭하면 광원이 놓이고, 드래그로 옮깁니다. 드래그로 회전, 휠로 확대합니다. 충분히 둘러본 뒤 「설문하기」로 설문에 참여해 주세요.'};
+
+// ---------- 포인터 ----------
+const ray=new THREE.Raycaster(),pt=new THREE.Vector2(),cv=renderer.domElement;let down=null,drag=null;
+const dragPlane=new THREE.Plane(),hitP=new THREE.Vector3();
+const setRay=e=>{pt.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(pt,camera)};
+const pickables=()=>[...lamps.map(o=>o.g),sunG,...cells.map(c=>c.mesh)];
+function pick(e){setRay(e);ray.layers.set(0);
+  const h=ray.intersectObjects(pickables(),true)[0];if(!h)return null;let m=h.object;while(m&&!m.userData.o)m=m.parent;return m?m.userData.o:null}
+let noteT=0;const note=m=>{const el=$('hit');el.textContent=m;el.classList.add('on');clearTimeout(noteT);noteT=setTimeout(()=>el.classList.remove('on'),2600)};
+function placeAt(e){setRay(e);ray.layers.enableAll();
+  const vis=walls.filter(w=>camera.layers.isEnabled(w.id)).flatMap(w=>w.parts);
+  const h=ray.intersectObjects([...cells.map(c=>c.mesh),...vis],false)[0];ray.layers.set(0);
+  let p;if(h){const n=h.face?h.face.normal.clone().transformDirection(h.object.matrixWorld):V(0,1,0);p=h.point.clone().addScaledVector(n,1.2)}else p=V(0,6,0);
+  const o=addLamp(clampIn(p));setPlacing(false);if(o)select(o)}
+cv.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];if(placing)return;const o=pick(e);
+  if(o&&o.kind==='lamp'){drag=o;controls.enabled=false;dragPlane.set(V(0,1,0),-o.g.position.y);select(o);cv.setPointerCapture(e.pointerId)}});
+cv.addEventListener('pointerup',e=>{
+  if(drag){drag=null;controls.enabled=true;bump();down=null;return}
+  if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<5){if(placing)placeAt(e);else select(pick(e))}down=null});
+cv.addEventListener('pointermove',e=>{
+  if(drag){setRay(e);if(ray.ray.intersectPlane(dragPlane,hitP)){drag.g.position.x=hitP.x;drag.g.position.z=hitP.z;clampIn(drag.g.position)}return}
+  if(e.buttons||placing)return;const o=pick(e);cv.style.cursor=o?(o.kind==='lamp'?'move':'pointer'):'grab';if(o)info(o);else info(sel)});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&placing)setPlacing(false)});
+
+// ---------- 프레임 ----------
+const clock=new THREE.Clock();
+updateSun();changed();
+(function frame(){
+  requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;
+  if(anim){anim.t+=dt;const p=Math.min(1,anim.t/anim.dur),e=p*p*(3-2*p);theta=anim.a+(anim.b-anim.a)*e;if(p>=1){theta=norm(anim.b);anim=null}updateSun()}
+  else if(play){theta=norm(theta+8*dt);updateSun()}
+  for(const w of walls)w.vis(camera.position)?camera.layers.enable(w.id):camera.layers.disable(w.id);
+  if(sel&&sel.kind!=='sun')selBox3.setFromObject(sel.kind==='cell'?sel.mesh:sel.g);
+  sunHalo.scale.setScalar(1+Math.sin(t*1.4)*.05);
+  controls.update();renderTint();renderer.render(scene,camera)})();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+
+<div class="sv-wrap" id="svWrap" hidden role="dialog" aria-modal="true" aria-labelledby="svTitle">
+  <div class="sv-box">
+    <div class="sv-head"><div><small>경계가 무너질 때 · 설문</small><div class="t" id="svTitle">공간 인식 설문</div></div><button id="svClose" aria-label="설문 닫기">닫기 ✕</button></div>
+    <div class="sv-body" id="svBody"></div>
+    <div class="sv-foot"><span>약 3분 · 응답은 연구 분석에만 사용됩니다</span><a id="svNew" href="#" target="_blank" rel="noopener">새 탭에서 열기 ↗</a></div>
+  </div>
+</div>
+<script>
+// =====================================================================
+//  설문 설정 — index.html · gravity.html · light.html 세 파일에 같은 url/expEntry를 넣으세요
+//  url      : Google Form 링크 (…/forms/d/e/XXXX/viewform 형태. forms.gle 단축 링크는 쓰지 마세요)
+//  expEntry : '체험한 실험' 문항의 entry 번호 (예: 'entry.123456789'). 비워 두면 미리 채우기 안 함
+//  exp      : 이 페이지가 자동으로 고를 선택지 — Google Form 선택지와 글자가 정확히 같아야 함
+// =====================================================================
+const SURVEY={url:'',expEntry:'',exp:'빛 실험'};
+(()=>{
+  const $=i=>document.getElementById(i),wrap=$('svWrap'),body=$('svBody');let loaded=false,lastFocus=null;
+  const link=embed=>{const base=SURVEY.url.split('?')[0],p=new URLSearchParams();
+    if(SURVEY.expEntry&&SURVEY.exp){p.set('usp','pp_url');p.set(SURVEY.expEntry,SURVEY.exp)}if(embed)p.set('embedded','true');
+    const q=p.toString();return base+(q?'?'+q:'')};
+  function open(){
+    if(!loaded){loaded=true;
+      if(SURVEY.url){const f=document.createElement('iframe');f.src=link(true);f.title='공간 인식 설문';f.loading='lazy';body.append(f);$('svNew').href=link(false)}
+      else{body.innerHTML='<div class="sv-empty"><b>설문을 준비하고 있습니다</b>잠시 후 다시 열어 주세요.</div>';$('svNew').style.display='none'}}
+    lastFocus=document.activeElement;wrap.hidden=false;$('svClose').focus()}
+  function close(){wrap.hidden=true;if(lastFocus&&lastFocus.focus)lastFocus.focus()}
+  $('survey').addEventListener('click',open);$('svClose').addEventListener('click',close);
+  wrap.addEventListener('click',e=>{if(e.target===wrap)close()});
+  // 설문 창이 열려 있으면 체험 화면의 단축키(V, WASD, Esc 등)가 작동하지 않게 막음
+  addEventListener('keydown',e=>{if(wrap.hidden)return;if(e.key==='Escape')close();e.stopImmediatePropagation()},true);
+  if(new URLSearchParams(location.search).get('survey')==='1')open();
+})();
+</script>
+</body>
+</html>
